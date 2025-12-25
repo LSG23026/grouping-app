@@ -1,0 +1,107 @@
+document.addEventListener('DOMContentLoaded', () => {
+
+    // --- index.html 的逻辑 ---
+    const createForm = document.getElementById('createForm');
+    if (createForm) {
+        createForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const maxParticipants = document.getElementById('maxParticipants').value;
+            const numGroups = document.getElementById('numGroups').value;
+
+            const response = await fetch('/api/create-session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ maxParticipants, numGroups })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('result').style.display = 'block';
+                document.getElementById('joinLink').value = `https://${data.joinUrl}`;
+                document.getElementById('viewResultsBtn').href = `https://${data.resultsUrl}`;
+            } else {
+                alert(`错误: ${data.error}`);
+            }
+        });
+
+        document.getElementById('copyBtn').addEventListener('click', () => {
+            const joinLink = document.getElementById('joinLink');
+            joinLink.select();
+            document.execCommand('copy');
+            alert('链接已复制到剪贴板！');
+        });
+    }
+
+    // --- join.html 的逻辑 ---
+    const joinForm = document.getElementById('joinForm');
+    if (joinForm) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('id');
+
+        if (!sessionId) {
+            alert('无效的加入链接！');
+            return;
+        }
+
+        joinForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('nameInput').value;
+
+            const response = await fetch('/api/add-participant', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sessionId, name })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('result').style.display = 'block';
+                document.getElementById('resultText').innerText = `您好，${name}！您已被分配到第 ${data.group} 组。`;
+                joinForm.style.display = 'none';
+            } else {
+                alert(`错误: ${data.error}`);
+            }
+        });
+    }
+
+    // --- results.html 的逻辑 ---
+    const resultsContainer = document.getElementById('resultsContainer');
+    if (resultsContainer) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('id');
+
+        const fetchResults = async () => {
+            const response = await fetch(`/api/get-results?id=${sessionId}`);
+            const data = await response.json();
+
+            if (response.ok) {
+                displayResults(data);
+            } else {
+                resultsContainer.innerHTML = `<p class="text-danger">错误: ${data.error}</p>`;
+            }
+        };
+
+        const displayResults = (sessionData) => {
+            const { numGroups, participants } = sessionData;
+            let html = '';
+
+            for (let i = 1; i <= numGroups; i++) {
+                const groupMembers = participants.filter(p => p.group === i);
+                html += `
+                    <div class="group-section">
+                        <h4 class="group-title">第 ${i} 组 (${groupMembers.length}人)</h4>
+                        <ul class="participant-list">
+                            ${groupMembers.map(p => `<li>${p.name}</li>`).join('')}
+                        </ul>
+                    </div>
+                `;
+            }
+            resultsContainer.innerHTML = html;
+        };
+        
+        document.getElementById('refreshBtn')?.addEventListener('click', fetchResults);
+        fetchResults(); // 初始加载
+    }
+});
